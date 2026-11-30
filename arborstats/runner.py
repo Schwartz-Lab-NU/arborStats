@@ -31,7 +31,7 @@ _MORPHOPY_HINT = (
     "Reinstall arborstats (pip install -e .) to get its dependencies "
     "(morphopy, skeliner, pywarper, cloud-volume, trimesh)."
 )
-_MORPHOPY_GLOBAL_MAP_PATH = Path(__file__).resolve().parent / "cached" / "global_map_j1_a16.npz"
+_MORPHOPY_GLOBAL_MAP_PATH = Path(__file__).resolve().parent / "cached" / "global_map_j1_20261125.npz"
 _MORPHOPY_FUNCS: dict[str, Any] | None = None
 _MORPHOPY_GLOBAL_MAP: dict | None = None
 _MORPHOPY_CV = None
