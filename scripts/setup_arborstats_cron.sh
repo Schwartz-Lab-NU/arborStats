@@ -6,8 +6,12 @@
 #     the bucket, which the webapp reads instead of downloading the sheet.
 #
 # Usage:
-#   ./setup_arborstats_cron.sh              # install / update the cron jobs
-#   ./setup_arborstats_cron.sh --uninstall  # remove the cron jobs
+#   ./setup_arborstats_cron.sh               # install / update the runners and cron jobs
+#   ./setup_arborstats_cron.sh --no-crontab  # update the runners only, for when something
+#                                            # else schedules them (e.g. Windows Task
+#                                            # Scheduler on WSL); also removes this
+#                                            # script's cron entries so jobs don't run twice
+#   ./setup_arborstats_cron.sh --uninstall   # remove the cron jobs
 #
 # Run it from the environment where `arborstats` is installed (venv/conda
 # activated), or set ARBORSTATS_BIN to its full path.
@@ -20,7 +24,21 @@ SHEET_CRON_TAG="# arborstats-sheet-export-hourly"
 SHEET_RUNNER="$HOME/.local/bin/arborstats_sheet_export.sh"
 LOG_DIR="$HOME/arborstats_logs"
 
-if [[ "${1:-}" == "--uninstall" ]]; then
+UNINSTALL=0
+NO_CRONTAB=0
+for arg in "$@"; do
+    case "$arg" in
+        --uninstall) UNINSTALL=1 ;;
+        --no-crontab) NO_CRONTAB=1 ;;
+        *) echo "error: unknown option '$arg' (use --no-crontab or --uninstall)" >&2; exit 2 ;;
+    esac
+done
+if (( UNINSTALL && NO_CRONTAB )); then
+    echo "error: --uninstall and --no-crontab cannot be combined" >&2
+    exit 2
+fi
+
+if (( UNINSTALL )); then
     crontab -l 2>/dev/null | grep -vF "$CRON_TAG" | grep -vF "$SHEET_CRON_TAG" | crontab - || true
     echo "Removed cron jobs. Runner scripts left at $RUNNER and $SHEET_RUNNER"
     exit 0
@@ -217,16 +235,27 @@ exit \$rc
 EOF
 chmod +x "$SHEET_RUNNER"
 
-# Replace any previous entries, then add the new ones: the stats runner daily at
-# 00:00 (it skips odd days) and the sheet export every hour at :15.
-{
-    crontab -l 2>/dev/null | grep -vF "$CRON_TAG" | grep -vF "$SHEET_CRON_TAG" || true
-    echo "0 0 * * * $RUNNER $CRON_TAG"
-    echo "15 * * * * $SHEET_RUNNER $SHEET_CRON_TAG"
-} | crontab -
+if (( NO_CRONTAB )); then
+    # Drop any entries this script added before, so an external scheduler and cron
+    # don't both start the jobs. Other crontab lines are left alone.
+    if crontab -l 2>/dev/null | grep -qF -e "$CRON_TAG" -e "$SHEET_CRON_TAG"; then
+        # grep exits 1 when no other lines remain; that must not abort under pipefail.
+        { crontab -l 2>/dev/null | grep -vF "$CRON_TAG" | grep -vF "$SHEET_CRON_TAG" || true; } | crontab -
+        echo "Removed the arborstats cron entries (--no-crontab)."
+    fi
+    echo "Updated runners only; schedule them yourself (e.g. Windows Task Scheduler)."
+else
+    # Replace any previous entries, then add the new ones: the stats runner daily at
+    # 00:00 (it skips odd days) and the sheet export every hour at :15.
+    {
+        crontab -l 2>/dev/null | grep -vF "$CRON_TAG" | grep -vF "$SHEET_CRON_TAG" || true
+        echo "0 0 * * * $RUNNER $CRON_TAG"
+        echo "15 * * * * $SHEET_RUNNER $SHEET_CRON_TAG"
+    } | crontab -
 
-echo "Installed cron jobs:"
-crontab -l | grep -F -e "$CRON_TAG" -e "$SHEET_CRON_TAG"
+    echo "Installed cron jobs:"
+    crontab -l | grep -F -e "$CRON_TAG" -e "$SHEET_CRON_TAG"
+fi
 echo "Runners: $RUNNER"
 echo "         $SHEET_RUNNER"
 echo "Logs:    $LOG_DIR"
